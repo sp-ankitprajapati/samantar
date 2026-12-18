@@ -86,3 +86,10 @@ jobs:
           aws lambda invoke --function-name "$(out SandboxFunctionName)" --cli-binary-format raw-in-base64-out \
             --payload '{"action":"selftest"}' selftest.json > /dev/null
           echo "Sandbox: $(cat selftest.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: End-to-end run of two samples (a parallelisation and a safety check)
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          url=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='AppUrl'].OutputValue" --output text)
+          python scripts/e2e.py "$url" histogram_naive
+          python scripts/e2e.py "$url" nbody
