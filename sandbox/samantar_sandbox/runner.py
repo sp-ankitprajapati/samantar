@@ -236,10 +236,6 @@ def profile_program(source_path: str, args: list[str], workdir: str,
 
 # ------------------------------------------------------------- race check
 
-_RACE_SUMMARY = re.compile(
-    r"SUMMARY: ThreadSanitizer: data race (?P<file>[^\s:]+):(?P<line>\d+)(?::\d+)? in (?P<func>\S+)")
-
-
 def race_check(source_path: str, args: list[str], workdir: str, *, threads: int = 4,
                timeout: float = 180) -> dict:
     """Build with ThreadSanitizer (Archer is loaded automatically by LLVM's
@@ -254,9 +250,15 @@ def race_check(source_path: str, args: list[str], workdir: str, *, threads: int 
                 "reason": "could not build the race-checking version",
                 "detail": comp["errors"][:2000]}
 
-    env = {"OMP_NUM_THREADS": str(threads), "TSAN_OPTIONS": TSAN_OPTIONS,
-           "ARCHER_OPTIONS": "verbose=1"}
+    tsan = TSAN_OPTIONS
     archer, llvm_lib = find_archer()
+    symbolizer = None
+    if llvm_lib:
+        candidate = os.path.join(os.path.dirname(llvm_lib), "bin", "llvm-symbolizer")
+        symbolizer = candidate if os.path.exists(candidate) else shutil.which("llvm-symbolizer")
+    if symbolizer:
+        tsan += f":external_symbolizer_path={symbolizer}"
+    env = {"OMP_NUM_THREADS": str(threads), "TSAN_OPTIONS": tsan, "ARCHER_OPTIONS": "verbose=1"}
     if archer:
         env["OMP_TOOL_LIBRARIES"] = archer
         env["LD_LIBRARY_PATH"] = llvm_lib
@@ -277,25 +279,42 @@ def race_check(source_path: str, args: list[str], workdir: str, *, threads: int 
                 "reason": "the race check ran out of time; use a smaller test input",
                 "time_s": res["time_s"]}
 
-    source_name = os.path.basename(source_path)
-    locations = []
-    seen = set()
-    for m in _RACE_SUMMARY.finditer(log):
-        if os.path.basename(m.group("file")) != source_name:
-            continue  # reports inside runtime libraries are not the user's code
-        key = (int(m.group("line")), m.group("func"))
-        if key not in seen:
-            seen.add(key)
-            locations.append({"line": key[0], "function": key[1]})
-    archer = "Archer detected OpenMP application" in log
+    reports, locations = parse_race_reports(log, os.path.basename(source_path))
+    archer_active = "Archer detected OpenMP application" in log
+    first = log.find("WARNING: ThreadSanitizer: data race")
     return {
-        "status": "failed" if locations else "passed",
-        "races": len(locations),
+        "status": "failed" if reports else "passed",
+        "races": len(locations) or reports,
+        "reports": reports,
         "locations": locations[:10],
-        "archer_active": archer,
+        "archer_active": archer_active,
+        "symbolized": bool(symbolizer),
         "threads": threads,
         "time_s": res["time_s"],
+        "excerpt": log[first:first + 1200] if first >= 0 else "",
     }
+
+
+_FRAME = re.compile(r"#\d+\s+(?P<func>\S+)\s+(?:\S*/)?(?P<file>[^\s/:]+):(?P<line>\d+)")
+
+
+def parse_race_reports(log: str, source_name: str) -> tuple[int, list[dict]]:
+    """Count ThreadSanitizer race reports and find the source lines involved.
+    Each report lists two conflicting accesses with stack frames; the
+    first frame in the submitted file is the line to show the user."""
+    blocks = log.split("WARNING: ThreadSanitizer: data race")[1:]
+    locations, seen = [], set()
+    for block in blocks:
+        block = block.split("==================")[0]
+        for m in _FRAME.finditer(block):
+            if m.group("file") != source_name:
+                continue
+            key = (int(m.group("line")), m.group("func"))
+            if key not in seen:
+                seen.add(key)
+                locations.append({"line": key[0], "function": key[1]})
+            break
+    return len(blocks), locations
 
 
 # ----------------------------------------------------------------- actions

@@ -150,3 +150,31 @@ def test_child_cannot_see_parent_environment(monkeypatch):
         assert runner.compile_program(path, binary, runner.SERIAL_FLAGS)["ok"]
         res = runner.run_process([binary], wd, timeout=10)
     assert res["stdout"].strip() == "none"
+
+
+SAMPLE_TSAN_LOG = """Archer detected OpenMP application with TSan, supplying OpenMP synchronization semantics
+==================
+WARNING: ThreadSanitizer: data race (pid=812)
+  Write of size 8 at 0x7b0c00000010 by thread T3:
+    #0 main.omp_outlined_debug__ /tmp/samantar/ab12/candidate.c:41:16 (race_checked+0xd2b5)
+    #1 main.omp_outlined /tmp/samantar/ab12/candidate.c:34:1 (race_checked+0xd3a0)
+    #2 __kmp_invoke_microtask <null> (libomp.so.5+0xd8d82)
+
+  Previous write of size 8 at 0x7b0c00000010 by main thread:
+    #0 main.omp_outlined_debug__ /tmp/samantar/ab12/candidate.c:41:16 (race_checked+0xd2b5)
+
+SUMMARY: ThreadSanitizer: data race /tmp/samantar/ab12/candidate.c:41:16 in main.omp_outlined_debug__
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=812)
+  Read of size 8 at 0x7b0c00000018 by thread T1:
+    #0 <null> <null> (race_checked+0xd2b5)
+SUMMARY: ThreadSanitizer: data race (race_checked+0xd2b5)
+==================
+"""
+
+
+def test_parse_race_reports_finds_user_lines():
+    reports, locations = runner.parse_race_reports(SAMPLE_TSAN_LOG, "candidate.c")
+    assert reports == 2
+    assert locations == [{"line": 41, "function": "main.omp_outlined_debug__"}]
