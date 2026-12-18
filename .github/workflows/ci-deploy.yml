@@ -1,0 +1,88 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Unit and pipeline tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: cfn-lint template.yaml
+      - run: python -m pytest -q tests sandbox/tests
+
+  sandbox-image:
+    name: Sandbox image with the race detector
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let ThreadSanitizer map its shadow memory on this kernel
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - run: docker build -t samantar-sandbox sandbox
+      - name: Show the toolchain inside the image
+        run: |
+          docker run --rm --entrypoint /bin/sh samantar-sandbox -c \
+            'clang --version | head -1; gcc --version | head -1; gprof --version | head -1; find / -name "libarcher*" -not -path "/proc/*" 2>/dev/null'
+      - name: Run the sandbox tests inside the image (race check must give definite answers)
+        run: |
+          docker run --rm --entrypoint /bin/sh -e SAMANTAR_REQUIRE_RACE_CHECK=1 \
+            -v "$PWD:/repo" -w /repo/sandbox samantar-sandbox \
+            -c 'pip3 install --break-system-packages -q pytest && python3 -m pytest -q -p no:cacheprovider tests'
+
+  deploy:
+    name: Deploy to AWS
+    needs: [test, sandbox-image]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      STACK: samantar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Bundle the sample programs with the web page
+        run: mkdir -p frontend/samples && cp samples/*.c frontend/samples/
+      - run: sam build
+      - run: >
+          sam deploy --stack-name "$STACK" --resolve-s3 --resolve-image-repos
+          --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
+          --parameter-overrides
+          "ModelId=${{ vars.MODEL_ID || 'in.anthropic.claude-sonnet-5' }}"
+          "SandboxMemory=${{ vars.SANDBOX_MEMORY || '10240' }}"
+      - name: Smoke test
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          url=$(out AppUrl)
+          echo "### Samantar is live at $url" >> "$GITHUB_STEP_SUMMARY"
+          curl -sf "$url" | grep -q Samantar
+          curl -sf "${url}samples/heat2d.c" | head -3
+          aws lambda invoke --function-name "$(out SandboxFunctionName)" --cli-binary-format raw-in-base64-out \
+            --payload '{"action":"selftest"}' selftest.json > /dev/null
+          echo "Sandbox: $(cat selftest.json)" | tee -a "$GITHUB_STEP_SUMMARY"
