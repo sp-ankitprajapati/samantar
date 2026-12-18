@@ -1,0 +1,285 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Samantar - turns slow serial C simulations into verified OpenMP versions
+
+Parameters:
+  ModelId:
+    Type: String
+    Default: in.anthropic.claude-sonnet-5
+    Description: Bedrock model or inference profile ID used by the agent
+  BedrockRegion:
+    Type: String
+    Default: ""
+    Description: Region for Bedrock calls (empty means the stack's own region)
+  SandboxMemory:
+    Type: Number
+    Default: 10240
+    MinValue: 1024
+    MaxValue: 10240
+    Description: Sandbox memory in MB. Lambda gives 6 vCPUs at 10240 MB.
+
+Conditions:
+  UseStackRegionForBedrock: !Equals [!Ref BedrockRegion, ""]
+
+Globals:
+  Function:
+    Architectures: [x86_64]
+    Environment:
+      Variables:
+        DATA_BUCKET: !Ref DataBucket
+        JOBS_TABLE: !Ref JobsTable
+
+Resources:
+  # ------------------------------------------------------------------ data
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-jobs
+            Status: Enabled
+            Prefix: jobs/
+            ExpirationInDays: 30
+
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: jobId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: jobId
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: functions/common/
+      CompatibleRuntimes: [python3.12]
+    Metadata:
+      BuildMethod: python3.12
+
+  # ------------------------------------------- isolated network for the sandbox
+  # No internet gateway, no NAT: code running in the sandbox cannot reach anything.
+  SandboxVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      Tags:
+        - Key: Name
+          Value: samantar-sandbox
+  SandboxSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref SandboxVpc
+      CidrBlock: 10.42.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+  SandboxSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref SandboxVpc
+      CidrBlock: 10.42.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+  SandboxSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Samantar sandbox - no outbound traffic
+      VpcId: !Ref SandboxVpc
+      SecurityGroupEgress:
+        - IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
+
+  # ------------------------------------------------------------- functions
+  SandboxFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Compiles, race-checks, runs and times submitted C code (no AWS permissions, no network)
+      PackageType: Image
+      MemorySize: !Ref SandboxMemory
+      Timeout: 900
+      EphemeralStorage:
+        Size: 2048
+      VpcConfig:
+        SecurityGroupIds: [!Ref SandboxSecurityGroup]
+        SubnetIds: [!Ref SandboxSubnetA, !Ref SandboxSubnetB]
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ./sandbox
+      DockerTag: v1
+
+  StageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Baseline, verify and benchmark stages; hands code to the sandbox
+      CodeUri: functions/stage/
+      Handler: app.handler
+      Runtime: python3.12
+      MemorySize: 256
+      Timeout: 900
+      Layers: [!Ref CommonLayer]
+      Environment:
+        Variables:
+          SANDBOX_FUNCTION: !Ref SandboxFunction
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SandboxFunction
+
+  AgentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Strands agent on Amazon Bedrock that proposes OpenMP changes
+      CodeUri: functions/agent/
+      Handler: app.handler
+      Runtime: python3.12
+      MemorySize: 1024
+      Timeout: 600
+      Layers: [!Ref CommonLayer]
+      Environment:
+        Variables:
+          MODEL_ID: !Ref ModelId
+          BEDROCK_REGION: !If [UseStackRegionForBedrock, !Ref AWS::Region, !Ref BedrockRegion]
+          SANDBOX_FUNCTION: !Ref SandboxFunction
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SandboxFunction
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/*
+                - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*
+
+  ReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Builds the report - speed-up, Amdahl fit, cost
+      CodeUri: functions/report/
+      Handler: app.handler
+      Runtime: python3.12
+      MemorySize: 256
+      Timeout: 60
+      Layers: [!Ref CommonLayer]
+      Environment:
+        Variables:
+          SANDBOX_MEMORY_MB: !Ref SandboxMemory
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Starts jobs and returns their progress and report
+      CodeUri: functions/api/
+      Handler: app.handler
+      Runtime: python3.12
+      MemorySize: 256
+      Timeout: 15
+      Layers: [!Ref CommonLayer]
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref JobStateMachine
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DataBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JobsTable
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: !GetAtt JobStateMachine.Name
+      Events:
+        CreateJob:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /jobs
+            Method: POST
+        GetJob:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /jobs/{jobId}
+            Method: GET
+
+  WebFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Serves the web page and sample programs
+      CodeUri: frontend/
+      Handler: web.handler
+      Runtime: python3.12
+      MemorySize: 256
+      Timeout: 10
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /
+            Method: GET
+        Files:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: GET
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  # ---------------------------------------------------------------- workflow
+  JobStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      DefinitionUri: statemachine/samantar.asl.json
+      DefinitionSubstitutions:
+        StageFunctionArn: !GetAtt StageFunction.Arn
+        AgentFunctionArn: !GetAtt AgentFunction.Arn
+        ReportFunctionArn: !GetAtt ReportFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref StageFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref AgentFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ReportFunction
+
+Outputs:
+  AppUrl:
+    Description: Samantar web app
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/
+  StateMachineArn:
+    Value: !Ref JobStateMachine
+  SandboxFunctionName:
+    Value: !Ref SandboxFunction
+  DataBucketName:
+    Value: !Ref DataBucket

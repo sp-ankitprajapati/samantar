@@ -1,0 +1,138 @@
+{
+  "Comment": "Samantar: make a serial C simulation parallel, prove it is safe, then measure it",
+  "StartAt": "Run serial baseline",
+  "States": {
+    "Run serial baseline": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${StageFunctionArn}",
+        "Payload": {"stage": "baseline", "jobId.$": "$.jobId"}
+      },
+      "ResultSelector": {"ok.$": "$.Payload.ok"},
+      "ResultPath": "$.baseline",
+      "Retry": [{
+        "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+        "IntervalSeconds": 3, "MaxAttempts": 3, "BackoffRate": 2
+      }],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "Mark failed"}],
+      "Next": "Serial program ran"
+    },
+    "Serial program ran": {
+      "Type": "Choice",
+      "Choices": [
+        {"Variable": "$.baseline.ok", "BooleanEquals": false, "Next": "Baseline failed"},
+        {"Variable": "$.mode", "StringEquals": "check", "Next": "Verify safety"}
+      ],
+      "Default": "Propose with AI agent"
+    },
+    "Baseline failed": {
+      "Type": "Pass",
+      "Result": {"Error": "BaselineFailed", "Cause": "The serial program could not be compiled or run."},
+      "ResultPath": "$.error",
+      "Next": "Mark failed"
+    },
+    "Propose with AI agent": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${AgentFunctionArn}",
+        "Payload": {"jobId.$": "$.jobId", "attempt.$": "$.attempt"}
+      },
+      "ResultSelector": {"changes.$": "$.Payload.changes"},
+      "ResultPath": "$.proposal",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 3, "MaxAttempts": 3, "BackoffRate": 2
+        },
+        {"ErrorEquals": ["States.TaskFailed"], "IntervalSeconds": 5, "MaxAttempts": 1}
+      ],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "Mark failed"}],
+      "Next": "Verify safety"
+    },
+    "Verify safety": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${StageFunctionArn}",
+        "Payload": {"stage": "verify", "jobId.$": "$.jobId", "attempt.$": "$.attempt"}
+      },
+      "ResultSelector": {"passed.$": "$.Payload.passed"},
+      "ResultPath": "$.verify",
+      "Retry": [{
+        "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+        "IntervalSeconds": 3, "MaxAttempts": 3, "BackoffRate": 2
+      }],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "Mark failed"}],
+      "Next": "Is it safe"
+    },
+    "Is it safe": {
+      "Type": "Choice",
+      "Choices": [
+        {"Variable": "$.verify.passed", "BooleanEquals": true, "Next": "Benchmark threads"},
+        {
+          "And": [
+            {"Variable": "$.mode", "StringEquals": "parallelize"},
+            {"Variable": "$.attempt", "NumericLessThan": 3}
+          ],
+          "Next": "Try again"
+        }
+      ],
+      "Default": "Write report"
+    },
+    "Try again": {
+      "Type": "Pass",
+      "Parameters": {
+        "jobId.$": "$.jobId",
+        "mode.$": "$.mode",
+        "attempt.$": "States.MathAdd($.attempt, 1)"
+      },
+      "Next": "Propose with AI agent"
+    },
+    "Benchmark threads": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${StageFunctionArn}",
+        "Payload": {"stage": "benchmark", "jobId.$": "$.jobId", "attempt.$": "$.attempt"}
+      },
+      "ResultSelector": {"ok.$": "$.Payload.ok"},
+      "ResultPath": "$.benchmark",
+      "Retry": [{
+        "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+        "IntervalSeconds": 3, "MaxAttempts": 3, "BackoffRate": 2
+      }],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "Write report"}],
+      "Next": "Write report"
+    },
+    "Write report": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ReportFunctionArn}",
+        "Payload": {"jobId.$": "$.jobId"}
+      },
+      "ResultSelector": {"status.$": "$.Payload.status"},
+      "ResultPath": "$.report",
+      "Retry": [{
+        "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+        "IntervalSeconds": 3, "MaxAttempts": 3, "BackoffRate": 2
+      }],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "Mark failed"}],
+      "Next": "Done"
+    },
+    "Done": {"Type": "Succeed"},
+    "Mark failed": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${StageFunctionArn}",
+        "Payload": {"stage": "fail", "jobId.$": "$.jobId", "error.$": "$.error"}
+      },
+      "Catch": [{"ErrorEquals": ["States.ALL"], "Next": "Failed"}],
+      "Next": "Failed"
+    },
+    "Failed": {"Type": "Fail", "Error": "SamantarJobFailed", "Cause": "See the job timeline for details"}
+  }
+}
