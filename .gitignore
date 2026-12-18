@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.aws-sam/
+tests/out/
+frontend/samples/
+selftest.json
