@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Samantar: your C simulation on every core, with the same answer</title>
+  <meta name="description" content="Samantar turns a slow, single-threaded C simulation into a parallel OpenMP version, checks it for data races and changed answers, and measures the speed-up on AWS.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%23E0A100' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M6 9h20M6 16h20M6 23h20'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M2 4h36M2 12h36M2 20h36"/></svg>
+      <span class="brand-name">Samantar</span>
+    </div>
+    <p class="tagline">Your C simulation on every core, with proof that the answer did not change.</p>
+  </header>
+
+  <main>
+    <section class="workspace" aria-label="Your program">
+      <div class="editor-pane">
+        <div class="pane-head">
+          <h2>Your program</h2>
+          <div class="mode" role="radiogroup" aria-label="What should Samantar do">
+            <label><input type="radio" name="mode" value="parallelize" checked> Make it parallel</label>
+            <label><input type="radio" name="mode" value="check"> Check my OpenMP code</label>
+          </div>
+        </div>
+
+        <div class="samples" aria-label="Try a sample">
+          <span class="samples-label">Try a sample:</span>
+          <div id="sample-list" class="sample-list"></div>
+        </div>
+
+        <label class="field code-field">
+          <span class="field-name">One C file with a main() function. It should print its results.</span>
+          <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off"
+            placeholder="Paste your serial C program here, or pick a sample above."></textarea>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-name">Program arguments</span>
+            <input id="args" type="text" placeholder="for example 2048 400" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field-name">Smaller arguments for the race check <span class="optional">(optional)</span></span>
+            <input id="check-args" type="text" placeholder="a quick run, a few seconds" autocomplete="off">
+          </label>
+          <label class="field narrow">
+            <span class="field-name">Cores on your lab machine</span>
+            <input id="lab-cores" type="number" min="1" max="512" value="32">
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="run" class="primary" type="button">Make it parallel</button>
+          <p id="form-error" class="form-error" role="alert"></p>
+        </div>
+      </div>
+
+      <aside class="pipeline-pane" aria-label="Progress">
+        <h2>What happens</h2>
+        <ol id="pipeline" class="pipeline">
+          <li data-stage="baseline"><span class="step-title">Run it as it is</span><span class="step-note">Compile the serial program, run it once, and find the lines where the time goes.</span></li>
+          <li data-stage="propose"><span class="step-title">Propose OpenMP changes</span><span class="step-note">An AI agent adds OpenMP to the slow loops and explains each change.</span></li>
+          <li data-stage="verify"><span class="step-title">Check it is safe</span><span class="step-note">A race detector runs, and the answers are compared with the serial run at 1, 2, 4 and 6 threads. Only this step can approve the code.</span></li>
+          <li data-stage="benchmark"><span class="step-title">Time it</span><span class="step-note">Run the checked version on 1 to 6 cores, three times each.</span></li>
+          <li data-stage="report"><span class="step-title">Report</span><span class="step-note">Speed-up, a prediction for your lab machine, and what each run cost.</span></li>
+        </ol>
+        <p id="run-status" class="run-status" aria-live="polite"></p>
+      </aside>
+    </section>
+
+    <section id="report" class="report" hidden aria-live="polite"></section>
+  </main>
+
+  <footer class="footer">
+    <p>Runs on AWS: Lambda (an isolated sandbox with no network), Step Functions, Amazon Bedrock through Strands Agents, S3, DynamoDB and API Gateway.</p>
+    <p><a href="https://github.com/sp-ankitprajapati/samantar">Source code and how it works</a></p>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

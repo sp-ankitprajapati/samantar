@@ -1,0 +1,47 @@
+[
+  {
+    "id": "heat2d",
+    "file": "heat2d.c",
+    "title": "Heat diffusion on a plate",
+    "blurb": "Each cell is updated from its neighbours, step after step.",
+    "args": "2048 400",
+    "check_args": "256 20",
+    "mode": "parallelize"
+  },
+  {
+    "id": "nbody",
+    "file": "nbody.c",
+    "title": "Gravitational N-body",
+    "blurb": "Every body pulls on every other body, so the work grows as N squared.",
+    "args": "8000 10",
+    "check_args": "400 2",
+    "mode": "parallelize"
+  },
+  {
+    "id": "mandelbrot",
+    "file": "mandelbrot.c",
+    "title": "Mandelbrot set",
+    "blurb": "Some rows take far longer than others.",
+    "args": "1600 1000 2000",
+    "check_args": "200 120 300",
+    "mode": "parallelize"
+  },
+  {
+    "id": "histogram",
+    "file": "histogram.c",
+    "title": "Histogram of random samples",
+    "blurb": "Many threads would update the same counters.",
+    "args": "200000000 64",
+    "check_args": "2000000 64",
+    "mode": "parallelize"
+  },
+  {
+    "id": "histogram_naive",
+    "file": "histogram_naive_omp.c",
+    "title": "A risky first attempt",
+    "blurb": "Someone added one OpenMP line to the histogram. Is it safe?",
+    "args": "200000000 64",
+    "check_args": "2000000 64",
+    "mode": "check"
+  }
+]
