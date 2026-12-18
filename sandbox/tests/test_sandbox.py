@@ -67,11 +67,19 @@ def histogram_baseline():
     return res
 
 
-def test_baseline_runs_and_profiles(histogram_baseline):
+def test_baseline_runs(histogram_baseline):
     assert "counted 2000000" in histogram_baseline["run"]["stdout"]
     assert histogram_baseline["cpu_count"] >= 1
-    if runner.shutil.which("gprof"):
-        assert histogram_baseline["profile"], "expected line-level hot spots from gprof"
+
+
+def test_profile_finds_the_hot_loop():
+    if not runner.shutil.which("gprof"):
+        pytest.skip("gprof not installed")
+    # long enough for gprof's 10 ms sampling to see the loop
+    res = runner.baseline(sample("histogram.c"), ["40000000", "64"])
+    assert res["ok"] and res["profile"], res.get("profile")
+    hot_lines = {p["line"] for p in res["profile"][:3]}
+    assert hot_lines & set(range(29, 38)), res["profile"]
 
 
 def test_correct_parallel_version_passes(histogram_baseline):

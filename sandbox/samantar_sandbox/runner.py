@@ -55,6 +55,18 @@ def cpu_count() -> int:
         return os.cpu_count() or 1
 
 
+def find_archer() -> tuple[str | None, str | None]:
+    """Locate LLVM's Archer tool and the OpenMP runtime folder next to it.
+    Pointing libomp at Archer explicitly avoids depending on where the
+    runtime happens to be loaded from."""
+    import glob
+    for path in sorted(glob.glob("/usr/lib/llvm-*/lib/libarcher.so"), reverse=True) + \
+            ["/usr/lib/x86_64-linux-gnu/libarcher.so", "/usr/local/lib/libarcher.so"]:
+        if os.path.exists(path):
+            return path, os.path.dirname(path)
+    return None, None
+
+
 def find_clang() -> str | None:
     for name in ("clang", "clang-18", "clang-19", "clang-17", "clang-16"):
         if shutil.which(name):
@@ -244,6 +256,10 @@ def race_check(source_path: str, args: list[str], workdir: str, *, threads: int 
 
     env = {"OMP_NUM_THREADS": str(threads), "TSAN_OPTIONS": TSAN_OPTIONS,
            "ARCHER_OPTIONS": "verbose=1"}
+    archer, llvm_lib = find_archer()
+    if archer:
+        env["OMP_TOOL_LIBRARIES"] = archer
+        env["LD_LIBRARY_PATH"] = llvm_lib
     res = run_process([binary, *args], workdir, timeout=timeout, threads=threads,
                       extra_env=env, stderr_limit=MAX_SANITIZER_LOG)
     log = res["stderr"]

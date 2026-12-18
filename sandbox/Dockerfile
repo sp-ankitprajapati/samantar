@@ -4,7 +4,7 @@ FROM public.ecr.aws/docker/library/ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      gcc libc6-dev binutils clang-18 libomp-18-dev \
+      gcc libc6-dev binutils clang-18 libclang-rt-18-dev libomp-18-dev \
       python3 python3-pip ca-certificates util-linux \
  && ln -sf /usr/bin/clang-18 /usr/local/bin/clang \
  && rm -rf /var/lib/apt/lists/*
