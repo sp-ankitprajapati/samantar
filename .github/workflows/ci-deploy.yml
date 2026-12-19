@@ -75,6 +75,14 @@ jobs:
       - name: Bundle the sample programs with the web page
         run: mkdir -p frontend/samples && cp samples/*.c frontend/samples/
       - run: sam build
+      - name: Remove a stack left behind by a failed first deploy
+        run: |
+          status=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo NONE)
+          echo "Stack status: $status"
+          if [ "$status" = "ROLLBACK_COMPLETE" ]; then
+            aws cloudformation delete-stack --stack-name "$STACK"
+            aws cloudformation wait stack-delete-complete --stack-name "$STACK"
+          fi
       - name: sam deploy
         env:
           MODEL_ID: ${{ vars.MODEL_ID || 'in.anthropic.claude-sonnet-5' }}

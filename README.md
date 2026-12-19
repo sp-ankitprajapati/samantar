@@ -110,6 +110,7 @@ Run the tests locally with `pip install -r requirements-dev.txt` and `python -m 
 - One C file that prints its results to standard output. Output files are not compared yet.
 - Loop-level OpenMP only: no MPI, no GPUs.
 - Lambda caps the sandbox at 6 vCPUs and 15 minutes per stage, so inputs for the check should run in seconds or minutes, not hours.
+- New AWS accounts start with a lower Lambda memory limit, which AWS raises with use. The live demo runs on such an account, so its sandbox has 3,008 MB, about 2 vCPUs: measured speed-ups stop near 2x, and the Amdahl fit estimates what larger machines would give.
 - A passing check is strong evidence, not a proof: the race detector only sees the code paths that the test input exercises.
 
 ## Credits
