@@ -47,7 +47,7 @@ The Step Functions workflow is: run serial baseline, propose with AI agent, veri
 | --- | --- | --- |
 | Web page and API | API Gateway HTTP API, Lambda | One URL for everything, with built-in throttling |
 | Workflow | Step Functions (Standard) | Retries, timeouts, and a visible record of every run |
-| Agent | Amazon Bedrock (Claude Sonnet, in-region India profile by default), Strands Agents | AWS's open-source agent SDK; tools are plain Python functions |
+| Agent | Amazon Bedrock (the live demo uses Amazon Nova 2 Lite; any Bedrock model can be set with `MODEL_ID`), Strands Agents | AWS's open-source agent SDK; tools are plain Python functions |
 | Sandbox | Lambda container image from ECR, 10,240 MB | Isolated microVM with 6 vCPUs, no permissions, no network |
 | Storage | S3 and DynamoDB | Job data and live progress, both serverless |
 | Deployment | AWS SAM, GitHub Actions with an OIDC role | No AWS keys stored anywhere |

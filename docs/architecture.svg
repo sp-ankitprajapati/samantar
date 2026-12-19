@@ -96,8 +96,8 @@
 
     <rect x="40" y="710" width="300" height="78" fill="#f6e3a8" stroke="#b07d00" stroke-width="1.5"/>
     <text x="190" y="740" text-anchor="middle" font-weight="800">Amazon Bedrock</text>
-    <text x="190" y="762" text-anchor="middle" font-size="13" fill="#16213a">Claude Sonnet</text>
-    <text x="190" y="780" text-anchor="middle" font-size="13" fill="#16213a">in-country inference profile for India</text>
+    <text x="190" y="762" text-anchor="middle" font-size="13" fill="#16213a">Amazon Nova 2 Lite</text>
+    <text x="190" y="780" text-anchor="middle" font-size="13" fill="#16213a">global profile, set by MODEL_ID</text>
   </g>
   <path d="M390 489V586" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
   <path d="M260 668L222 706" stroke="#b07d00" stroke-width="1.8" marker-end="url(#arrow-t)"/>
