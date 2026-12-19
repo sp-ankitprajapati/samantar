@@ -258,7 +258,8 @@ def race_check(source_path: str, args: list[str], workdir: str, *, threads: int 
         symbolizer = candidate if os.path.exists(candidate) else shutil.which("llvm-symbolizer")
     if symbolizer:
         tsan += f":external_symbolizer_path={symbolizer}"
-    env = {"OMP_NUM_THREADS": str(threads), "TSAN_OPTIONS": tsan, "ARCHER_OPTIONS": "verbose=1"}
+    env = {"OMP_NUM_THREADS": str(threads), "TSAN_OPTIONS": tsan, "ARCHER_OPTIONS": "verbose=1",
+           "OMP_TOOL_VERBOSE_INIT": "stderr"}
     if archer:
         env["OMP_TOOL_LIBRARIES"] = archer
         env["LD_LIBRARY_PATH"] = llvm_lib
@@ -280,7 +281,11 @@ def race_check(source_path: str, args: list[str], workdir: str, *, threads: int 
                 "time_s": res["time_s"]}
 
     reports, locations = parse_race_reports(log, os.path.basename(source_path))
-    archer_active = "Archer detected OpenMP application" in log
+    # Archer prints its start-up line on stdout; libomp's tool loader on stderr.
+    startup = (res.get("stdout") or "") + "\n" + log
+    archer_active = "Archer detected OpenMP application with TSan" in startup
+    tool_init = "\n".join(line for line in startup.splitlines()
+                          if "archer" in line.lower() or "tool" in line.lower())[:800]
     first = log.find("WARNING: ThreadSanitizer: data race")
     return {
         "status": "failed" if reports else "passed",
@@ -288,6 +293,7 @@ def race_check(source_path: str, args: list[str], workdir: str, *, threads: int 
         "reports": reports,
         "locations": locations[:10],
         "archer_active": archer_active,
+        "tool_init": tool_init,
         "symbolized": bool(symbolizer),
         "threads": threads,
         "time_s": res["time_s"],
@@ -447,3 +453,23 @@ def benchmark(original_source: str, candidate_source: str, args: list[str], *,
             "serial": {"times": serial_times, "median_s": statistics.median(serial_times)},
             "parallel": parallel,
         }
+
+
+PROBE_SOURCE = """#include <stdio.h>
+int main(void) {
+    double sum = 0.0;
+#pragma omp parallel for reduction(+:sum)
+    for (int i = 0; i < 100000; i++) sum += i * 0.5;
+    printf("%.1f\\n", sum);
+    return 0;
+}
+"""
+
+
+def race_probe() -> dict:
+    """Race-check a tiny correct OpenMP program and report how the checker
+    started, so a deployment can confirm that Archer is active."""
+    with Workspace() as wd:
+        src = _write(wd, "probe.c", PROBE_SOURCE)
+        res = race_check(src, [], wd, threads=2, timeout=60)
+    return {k: res.get(k) for k in ("status", "races", "archer_active", "tool_init", "reason", "detail")}

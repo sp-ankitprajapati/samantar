@@ -62,7 +62,8 @@ def _dispatch(event):
                                     args, repeats=int(event.get("repeats", 3)))
         if action == "selftest":
             return {"cpu_count": runner.cpu_count(), "clang": runner.find_clang(),
-                    "gprof": bool(runner.shutil.which("gprof"))}
+                    "gprof": bool(runner.shutil.which("gprof")),
+                    "archer": runner.find_archer()[0], "race_probe": runner.race_probe()}
         return {"ok": False, "error": f"unknown action {action!r}"}
     except ValueError as e:
         return {"ok": False, "error": str(e)}
