@@ -24,6 +24,8 @@ A second mode, **Check my OpenMP code**, runs a student's own parallel attempt t
 
 ## Architecture
 
+![Samantar on AWS: the AI proposes, the verifier decides](docs/architecture.png)
+
 ```mermaid
 flowchart LR
   U[Browser] --> API[API Gateway HTTP API]
@@ -83,7 +85,7 @@ Your own program should be one C file with a `main()` that prints its results. G
 
 1. Fork this repository.
 2. In AWS CloudShell (Mumbai region), run `bash scripts/bootstrap-aws.sh your-name/samantar`. It creates an IAM role that only your repository's main branch can use.
-3. In GitHub, add the repository variable `AWS_ROLE_ARN` with the ARN the script prints. Optional variables: `AWS_REGION` (default `ap-south-1`), `MODEL_ID` (default `in.anthropic.claude-sonnet-5`), `SANDBOX_MEMORY` (default `10240`).
+3. In GitHub, add the repository variable `AWS_ROLE_ARN` with the ARN the script prints. Optional variables: `AWS_REGION` (default `ap-south-1`), `MODEL_ID` (default `in.anthropic.claude-sonnet-5`), `BEDROCK_REGION` (default: the stack's region), `SANDBOX_MEMORY` (default `10240`; new AWS accounts may need `3008` until Lambda raises their memory limit).
 4. In the Bedrock console, open an Anthropic model once and submit the use-case form.
 5. Push to `main`. GitHub Actions runs the tests, builds the sandbox image, checks the race detector inside it, and deploys with SAM. The app URL appears in the workflow summary.
 

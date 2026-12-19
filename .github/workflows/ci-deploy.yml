@@ -76,6 +76,7 @@ jobs:
           --parameter-overrides
           "ModelId=${{ vars.MODEL_ID || 'in.anthropic.claude-sonnet-5' }}"
           "SandboxMemory=${{ vars.SANDBOX_MEMORY || '10240' }}"
+          "BedrockRegion=${{ vars.BEDROCK_REGION || '' }}"
       - name: Smoke test
         run: |
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }

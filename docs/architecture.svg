@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 820" font-family="Atkinson Hyperlegible Next, Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Samantar architecture on AWS</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#16213a"/>
+    </marker>
+    <marker id="arrow-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#b07d00"/>
+    </marker>
+  </defs>
+  <rect width="1400" height="820" fill="#eef1f4"/>
+
+  <!-- title -->
+  <g transform="translate(40 52)">
+    <path d="M0 -14h34M0 -4h34M0 6h34" stroke="#e0a100" stroke-width="4" stroke-linecap="round"/>
+    <text x="48" y="4" font-size="30" font-weight="800" fill="#16213a">Samantar on AWS</text>
+    <text x="370" y="4" font-size="18" fill="#4a5568">The AI proposes. The verifier decides.</text>
+  </g>
+
+  <!-- browser and API -->
+  <g font-size="16" fill="#16213a">
+    <rect x="40" y="130" width="150" height="70" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="115" y="160" text-anchor="middle" font-weight="800">Browser</text>
+    <text x="115" y="182" text-anchor="middle" font-size="13" fill="#4a5568">web page</text>
+
+    <rect x="250" y="130" width="190" height="70" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="345" y="160" text-anchor="middle" font-weight="800">API Gateway</text>
+    <text x="345" y="182" text-anchor="middle" font-size="13" fill="#4a5568">HTTP API, throttled</text>
+
+    <rect x="250" y="250" width="190" height="62" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="345" y="277" text-anchor="middle" font-weight="800">Web Lambda</text>
+    <text x="345" y="297" text-anchor="middle" font-size="13" fill="#4a5568">page and samples</text>
+
+    <rect x="500" y="130" width="190" height="70" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="595" y="160" text-anchor="middle" font-weight="800">API Lambda</text>
+    <text x="595" y="182" text-anchor="middle" font-size="13" fill="#4a5568">start and read jobs</text>
+  </g>
+  <path d="M190 165H246" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M345 200V246" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M440 165H496" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- storage -->
+  <g font-size="16" fill="#16213a">
+    <rect x="760" y="110" width="170" height="54" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="845" y="134" text-anchor="middle" font-weight="800">Amazon S3</text>
+    <text x="845" y="154" text-anchor="middle" font-size="13" fill="#4a5568">code, results, reports</text>
+    <rect x="760" y="178" width="170" height="54" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="845" y="202" text-anchor="middle" font-weight="800">DynamoDB</text>
+    <text x="845" y="222" text-anchor="middle" font-size="13" fill="#4a5568">status and timeline</text>
+  </g>
+  <path d="M690 150L756 138" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M690 180L756 200" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- step functions workflow -->
+  <rect x="40" y="370" width="1320" height="150" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+  <text x="60" y="400" font-size="18" font-weight="800" fill="#16213a">Step Functions workflow</text>
+  <path d="M595 200V366" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="605" y="300" font-size="13" fill="#4a5568">starts a run</text>
+
+  <g font-size="15" fill="#16213a" text-anchor="middle">
+    <rect x="60" y="425" width="190" height="64" fill="#fff" stroke="#cbd3dc"/>
+    <text x="155" y="452" font-weight="800">1 Run serial baseline</text>
+    <text x="155" y="474" font-size="13" fill="#4a5568">reference answer, hot lines</text>
+
+    <rect x="290" y="425" width="200" height="64" fill="#fff" stroke="#cbd3dc"/>
+    <text x="390" y="452" font-weight="800">2 Propose with AI agent</text>
+    <text x="390" y="474" font-size="13" fill="#4a5568">OpenMP changes, explained</text>
+
+    <rect x="530" y="425" width="200" height="64" fill="#fff" stroke="#1e7b4f" stroke-width="2"/>
+    <text x="630" y="452" font-weight="800">3 Verify safety</text>
+    <text x="630" y="474" font-size="13" fill="#4a5568">races, answers, repeat</text>
+
+    <rect x="770" y="425" width="180" height="64" fill="#fff" stroke="#cbd3dc"/>
+    <text x="860" y="452" font-weight="800">4 Benchmark</text>
+    <text x="860" y="474" font-size="13" fill="#4a5568">1 to 6 threads, x3</text>
+
+    <rect x="990" y="425" width="180" height="64" fill="#fff" stroke="#cbd3dc"/>
+    <text x="1080" y="452" font-weight="800">5 Write report</text>
+    <text x="1080" y="474" font-size="13" fill="#4a5568">speed-up, Amdahl, cost</text>
+  </g>
+  <path d="M250 457H286" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M490 457H526" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M730 457H766" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M950 457H986" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M630 425V408H390V421" fill="none" stroke="#c2412d" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="510" y="402" text-anchor="middle" font-size="13" fill="#c2412d">rejected: try again, at most 3 times</text>
+  <text x="1200" y="452" font-size="13" fill="#4a5568">If nothing passes,</text>
+  <text x="1200" y="472" font-size="13" fill="#4a5568">the code stays serial.</text>
+
+  <!-- agent and bedrock -->
+  <g font-size="16" fill="#16213a">
+    <rect x="200" y="590" width="230" height="78" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="315" y="620" text-anchor="middle" font-weight="800">Agent Lambda</text>
+    <text x="315" y="642" text-anchor="middle" font-size="13" fill="#4a5568">Strands Agents SDK</text>
+    <text x="315" y="660" text-anchor="middle" font-size="13" fill="#4a5568">structured output, tools</text>
+
+    <rect x="40" y="710" width="300" height="78" fill="#f6e3a8" stroke="#b07d00" stroke-width="1.5"/>
+    <text x="190" y="740" text-anchor="middle" font-weight="800">Amazon Bedrock</text>
+    <text x="190" y="762" text-anchor="middle" font-size="13" fill="#16213a">Claude Sonnet</text>
+    <text x="190" y="780" text-anchor="middle" font-size="13" fill="#16213a">in-country inference profile for India</text>
+  </g>
+  <path d="M390 489V586" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M260 668L222 706" stroke="#b07d00" stroke-width="1.8" marker-end="url(#arrow-t)"/>
+
+  <!-- stage + sandbox -->
+  <g font-size="16" fill="#16213a">
+    <rect x="560" y="590" width="230" height="78" fill="#f8fafb" stroke="#16213a" stroke-width="1.5"/>
+    <text x="675" y="620" text-anchor="middle" font-weight="800">Stage Lambda</text>
+    <text x="675" y="642" text-anchor="middle" font-size="13" fill="#4a5568">holds job data in S3</text>
+    <text x="675" y="660" text-anchor="middle" font-size="13" fill="#4a5568">hands code to the sandbox</text>
+
+    <rect x="870" y="575" width="490" height="215" fill="#16213a"/>
+    <text x="895" y="608" font-weight="800" fill="#f8fafb" font-size="18">Sandbox Lambda (container image from ECR)</text>
+    <text x="895" y="640" font-size="15" fill="#f8fafb">gcc -fopenmp, clang with ThreadSanitizer and Archer, gprof</text>
+    <text x="895" y="666" font-size="15" fill="#f8fafb">10,240 MB, 6 vCPUs, 15-minute limit</text>
+    <text x="895" y="700" font-size="15" fill="#f6e3a8">No IAM permissions</text>
+    <text x="895" y="724" font-size="15" fill="#f6e3a8">VPC with no internet gateway and no NAT</text>
+    <text x="895" y="748" font-size="15" fill="#f6e3a8">Minimal environment, rlimits, wiped working folder</text>
+  </g>
+  <path d="M630 489V586" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M860 489L760 586" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M155 489C155 560 520 560 600 586" fill="none" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M790 629H866" stroke="#16213a" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M430 640C560 720 760 760 866 740" fill="none" stroke="#16213a" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+  <text x="560" y="752" font-size="13" fill="#4a5568">compile check while drafting</text>
+
+  <!-- deploy -->
+  <g font-size="13" fill="#4a5568">
+    <rect x="1010" y="110" width="350" height="122" fill="none" stroke="#cbd3dc" stroke-dasharray="5 4"/>
+    <text x="1030" y="138" font-size="15" font-weight="800" fill="#16213a">Deployment</text>
+    <text x="1030" y="162">GitHub Actions: tests, race checks inside the</text>
+    <text x="1030" y="180">sandbox image, then AWS SAM and CloudFormation.</text>
+    <text x="1030" y="204">OIDC role for this repository's main branch only:</text>
+    <text x="1030" y="222">no AWS keys stored anywhere.</text>
+  </g>
+</svg>
