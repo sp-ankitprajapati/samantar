@@ -166,3 +166,10 @@ def test_baseline_failure_marks_job_failed(aws):
     run_state_machine(aws, body["jobId"], "parallelize")
     _, job = api_get(aws, body["jobId"])
     assert job["status"] == "FAILED"
+
+
+def test_model_rates_follow_the_model(aws):
+    rates = aws["report"].model_rates
+    assert rates("global.amazon.nova-2-lite-v1:0") == (0.30, 2.50)
+    assert rates("in.anthropic.claude-sonnet-5") == (3.0, 15.0)
+    assert rates(None) == (3.0, 15.0)

@@ -8,8 +8,22 @@ import jobstore
 
 LAMBDA_GB_SECOND_USD = float(os.environ.get("LAMBDA_GB_SECOND_USD", "0.0000166667"))
 SANDBOX_MEMORY_GB = float(os.environ.get("SANDBOX_MEMORY_MB", "10240")) / 1024
-MODEL_INPUT_USD_PER_MTOK = float(os.environ.get("MODEL_INPUT_USD_PER_MTOK", "3"))
-MODEL_OUTPUT_USD_PER_MTOK = float(os.environ.get("MODEL_OUTPUT_USD_PER_MTOK", "15"))
+# On-demand Bedrock prices in USD per million input and output tokens, matched
+# on part of the model ID. MODEL_INPUT_USD_PER_MTOK and MODEL_OUTPUT_USD_PER_MTOK
+# override them for any other model.
+MODEL_PRICES = {
+    "nova-2-lite": (0.30, 2.50),
+    "claude-sonnet": (3.0, 15.0),
+}
+
+
+def model_rates(model_id: str | None) -> tuple[float, float]:
+    if os.environ.get("MODEL_INPUT_USD_PER_MTOK") and os.environ.get("MODEL_OUTPUT_USD_PER_MTOK"):
+        return float(os.environ["MODEL_INPUT_USD_PER_MTOK"]), float(os.environ["MODEL_OUTPUT_USD_PER_MTOK"])
+    for key, rates in MODEL_PRICES.items():
+        if key in (model_id or ""):
+            return rates
+    return MODEL_PRICES["claude-sonnet"]
 PREDICT_CORES = (8, 16, 32, 64)
 
 
@@ -124,14 +138,17 @@ def build_report(job_id: str) -> dict:
                 }
 
     compute_usd = compute_s * SANDBOX_MEMORY_GB * LAMBDA_GB_SECOND_USD
-    model_usd = tokens_in / 1e6 * MODEL_INPUT_USD_PER_MTOK + tokens_out / 1e6 * MODEL_OUTPUT_USD_PER_MTOK
+    model_id = next(((a["candidate"] or {}).get("model_id") for a in attempts
+                     if (a["candidate"] or {}).get("model_id")), None)
+    rate_in, rate_out = model_rates(model_id)
+    model_usd = tokens_in / 1e6 * rate_in + tokens_out / 1e6 * rate_out
     report["cost"] = {
         "sandbox_seconds": round(compute_s, 1), "sandbox_usd": round(compute_usd, 4),
         "tokens_in": tokens_in, "tokens_out": tokens_out, "model_usd": round(model_usd, 4),
         "total_usd": round(compute_usd + model_usd, 4),
         "rates": {"lambda_gb_second_usd": LAMBDA_GB_SECOND_USD, "sandbox_memory_gb": SANDBOX_MEMORY_GB,
-                  "model_input_usd_per_mtok": MODEL_INPUT_USD_PER_MTOK,
-                  "model_output_usd_per_mtok": MODEL_OUTPUT_USD_PER_MTOK},
+                  "model_input_usd_per_mtok": rate_in,
+                  "model_output_usd_per_mtok": rate_out},
     }
     return report
 
