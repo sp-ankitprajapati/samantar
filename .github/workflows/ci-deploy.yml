@@ -75,13 +75,17 @@ jobs:
       - name: Bundle the sample programs with the web page
         run: mkdir -p frontend/samples && cp samples/*.c frontend/samples/
       - run: sam build
-      - run: >
-          sam deploy --stack-name "$STACK" --resolve-s3 --resolve-image-repos
-          --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
-          --parameter-overrides
-          "ModelId=${{ vars.MODEL_ID || 'in.anthropic.claude-sonnet-5' }}"
-          "SandboxMemory=${{ vars.SANDBOX_MEMORY || '10240' }}"
-          "BedrockRegion=${{ vars.BEDROCK_REGION || '' }}"
+      - name: sam deploy
+        env:
+          MODEL_ID: ${{ vars.MODEL_ID || 'in.anthropic.claude-sonnet-5' }}
+          SANDBOX_MEMORY: ${{ vars.SANDBOX_MEMORY || '10240' }}
+          BEDROCK_REGION: ${{ vars.BEDROCK_REGION }}
+        run: |
+          params=("ModelId=$MODEL_ID" "SandboxMemory=$SANDBOX_MEMORY")
+          if [ -n "$BEDROCK_REGION" ]; then params+=("BedrockRegion=$BEDROCK_REGION"); fi
+          sam deploy --stack-name "$STACK" --resolve-s3 --resolve-image-repos \
+            --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
+            --parameter-overrides "${params[@]}"
       - name: Smoke test
         run: |
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
