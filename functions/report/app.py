@@ -95,6 +95,7 @@ def build_report(job_id: str) -> dict:
             "summary": a["verify"].get("summary"), "checks": a["verify"].get("checks", []),
             "changes": (a["candidate"] or {}).get("changes", []),
             "diff": (a["candidate"] or {}).get("diff", ""),
+            "proposer": (a["candidate"] or {}).get("proposer"),
         } for a in attempts],
         "original_source": job["source"],
         "final_source": final_source,
@@ -107,6 +108,12 @@ def build_report(job_id: str) -> dict:
         report.update({"changes": c.get("changes", []), "summary": c.get("summary", ""),
                        "left_serial": c.get("left_serial", []), "logic_changes": c.get("logic_changes", []),
                        "model_id": c.get("model_id")})
+    proposers = [(a["candidate"] or {}) for a in attempts if a["candidate"]]
+    if proposers:
+        last = proposers[-1]
+        report["proposer"] = last.get("proposer", "ai")
+        if last.get("fallback_reason"):
+            report["fallback_reason"] = last["fallback_reason"]
 
     compute_s = float(base.get("elapsed_s", 0)) + sum(float(a["verify"].get("elapsed_s", 0)) for a in attempts)
     tokens_in = sum((a["candidate"] or {}).get("usage", {}).get("input_tokens", 0) for a in attempts)

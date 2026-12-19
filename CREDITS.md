@@ -9,6 +9,7 @@ Samantar's own code and the sample programs in `samples/` were written for this 
 | [Strands Agents](https://github.com/strands-agents/sdk-python) | The agent that proposes OpenMP changes | Apache 2.0 |
 | [boto3](https://github.com/boto/boto3) | AWS SDK for Python | Apache 2.0 |
 | [Pydantic](https://github.com/pydantic/pydantic) | Structured output from the agent | MIT |
+| [pycparser](https://github.com/eliben/pycparser) | Parsing C for the fixed-rules proposer | BSD 3-Clause |
 | [AWS Lambda Python Runtime Interface Client](https://github.com/aws/aws-lambda-python-runtime-interface-client) | Runs the sandbox container on Lambda | Apache 2.0 |
 | [LLVM, Clang and the LLVM OpenMP runtime with Archer](https://llvm.org/) | Race detection with ThreadSanitizer | Apache 2.0 with LLVM exceptions |
 | [GCC and GNU Binutils (gprof)](https://gcc.gnu.org/) | Compiling and profiling inside the sandbox | GPL (used as tools; not redistributed) |

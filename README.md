@@ -13,8 +13,8 @@ Samantar does the parallelisation for them and, more importantly, checks it.
 ## What it does
 
 1. **Run it as it is.** The serial program is compiled and run once in a sandbox. Its output becomes the reference answer, and gprof finds the source lines where the time goes.
-2. **Propose OpenMP changes.** An AI agent (Strands Agents on Amazon Bedrock) adds OpenMP to the slow loops and explains each change in plain English. It can compile its draft through the sandbox while it works.
-3. **Check it is safe.** A separate verifier compiles the new version, runs a data-race detector, and compares its output with the serial run at 1, 2, 4 and 6 threads, then once more. If anything fails, the report goes back to the agent, for up to three attempts.
+2. **Propose OpenMP changes.** An AI agent (Strands Agents on Amazon Bedrock) adds OpenMP to the slow loops and explains each change in plain English. It can compile its draft through the sandbox while it works. If the model cannot be used (for example while a new AWS account waits for Bedrock access), or if the user picks "Fixed rules only", a rule-based proposer with no AI writes the changes instead, and the report says which one wrote the code.
+3. **Check it is safe.** A separate verifier compiles the new version, runs a data-race detector, and compares its output with the serial run at several thread counts up to the sandbox's core count, then once more. If anything fails, the report goes back to the agent, for up to three attempts.
 4. **Time it.** The verified version runs on 1 to 6 cores, three times each, and the median is used.
 5. **Report.** Speed-up and efficiency, a fit of Amdahl's law with estimates for the user's own lab machine, what the agent changed and why, the diff, and what the run cost on AWS.
 
@@ -48,9 +48,16 @@ The Step Functions workflow is: run serial baseline, propose with AI agent, veri
 | Web page and API | API Gateway HTTP API, Lambda | One URL for everything, with built-in throttling |
 | Workflow | Step Functions (Standard) | Retries, timeouts, and a visible record of every run |
 | Agent | Amazon Bedrock (the live demo uses Amazon Nova 2 Lite; any Bedrock model can be set with `MODEL_ID`), Strands Agents | AWS's open-source agent SDK; tools are plain Python functions |
+| Fallback proposer | `functions/agent/rules.py`, pycparser | Fixed rules, no AI: works when Bedrock is unavailable, and goes through the same verifier |
 | Sandbox | Lambda container image from ECR, 10,240 MB | Isolated microVM with 6 vCPUs, no permissions, no network |
 | Storage | S3 and DynamoDB | Job data and live progress, both serverless |
 | Deployment | AWS SAM, GitHub Actions with an OIDC role | No AWS keys stored anywhere |
+
+## The fixed-rules proposer (no AI)
+
+`functions/agent/rules.py` parses the program with pycparser and looks at the loops around the hot lines from the profile. It adds `#pragma omp parallel for` only where simple rules say the iterations are independent: every array written in the loop is indexed by the loop variable and read back only at the same position; every outside variable written in the loop is a running total, maximum or minimum (a reduction) or is set before it is read in each iteration (private); and the loop does not print, use `rand()`, leave early or call a function that changes global state. Updates such as `hist[b]++` become an array reduction when the array's length can be read from its `malloc` or `calloc`, and atomic updates otherwise. Rows of very different cost get `schedule(dynamic)`. On a retry it moves one loop inward.
+
+The rules are simple and can be wrong, which is why they get no special trust: the verifier checks their output exactly as it checks the AI agent's. `tests/test_rules.py` checks the pragmas they add to each sample and that the outputs match the serial program. They do not restructure code, so loops that need rewriting first stay serial, with the reason in the report.
 
 ## How the checks work
 
@@ -85,8 +92,8 @@ Your own program should be one C file with a `main()` that prints its results. G
 
 1. Fork this repository.
 2. In AWS CloudShell (Mumbai region), run `bash scripts/bootstrap-aws.sh your-name/samantar`. It creates an IAM role that only your repository's main branch can use.
-3. In GitHub, add the repository variable `AWS_ROLE_ARN` with the ARN the script prints. Optional variables: `AWS_REGION` (default `ap-south-1`), `MODEL_ID` (default `in.anthropic.claude-sonnet-5`), `BEDROCK_REGION` (default: the stack's region), `SANDBOX_MEMORY` (default `10240`; new AWS accounts may need `3008` until Lambda raises their memory limit).
-4. In the Bedrock console, open an Anthropic model once and submit the use-case form.
+3. In GitHub, add the repository variable `AWS_ROLE_ARN` with the ARN the script prints. Optional variables: `AWS_REGION` (default `ap-south-1`), `MODEL_ID` (default `in.anthropic.claude-sonnet-5`; the live demo uses `global.amazon.nova-2-lite-v1:0`), `BEDROCK_REGION` (default: the stack's region), `SANDBOX_MEMORY` (default `10240`; new AWS accounts may need `3008` until Lambda raises their memory limit).
+4. If you use an Anthropic model, open it once in the Bedrock console and submit the use-case form. Amazon Nova models need no form. Until Bedrock works on the account, Samantar uses the fixed rules.
 5. Push to `main`. GitHub Actions runs the tests, builds the sandbox image, checks the race detector inside it, and deploys with SAM. The app URL appears in the workflow summary.
 
 Run the tests locally with `pip install -r requirements-dev.txt` and `python -m pytest tests sandbox/tests`.
@@ -96,7 +103,7 @@ Run the tests locally with `pip install -r requirements-dev.txt` and `python -m 
 | Path | Contents |
 | --- | --- |
 | `sandbox/` | Sandbox container: compile, race check, compare outputs, profile, benchmark |
-| `functions/agent/` | Strands agent on Bedrock that proposes OpenMP changes |
+| `functions/agent/` | Strands agent on Bedrock that proposes OpenMP changes, and the fixed-rules fallback (`rules.py`) |
 | `functions/stage/` | Baseline, verify and benchmark stages |
 | `functions/report/` | Speed-up, Amdahl fit, cost |
 | `functions/api/`, `frontend/` | HTTP API and the web page |

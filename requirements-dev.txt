@@ -2,4 +2,5 @@ pytest>=8
 moto[s3,dynamodb]>=5
 boto3>=1.35
 strands-agents==1.70.0
+pycparser==3.0
 cfn-lint>=1

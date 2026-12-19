@@ -102,6 +102,13 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 1.5rem 3rem; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr 11rem; gap: 1rem; margin-top: 1rem; }
 
 .actions { display: flex; align-items: center; gap: 1rem; margin-top: 1.25rem; flex-wrap: wrap; }
+.proposer-choice { display: flex; align-items: center; gap: 0.5rem; font-size: 0.92rem; color: var(--graphite); }
+.proposer-choice select {
+  font: inherit; color: var(--ink); background: #fff;
+  border: 1px solid var(--rule); padding: 0.45rem 0.5rem; max-width: 100%;
+}
+.proposer-choice[hidden] { display: none; }
+.proposer-note { border-left: 3px solid var(--turmeric, #c8901a); padding-left: 0.75rem; }
 .primary {
   font: inherit; font-weight: 800; font-size: 1.05rem;
   background: var(--ink); color: var(--sheet);

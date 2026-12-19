@@ -19,6 +19,7 @@ from moto import mock_aws
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "functions" / "common"))
 sys.path.insert(0, str(ROOT / "sandbox"))
+sys.path.insert(0, str(ROOT / "functions" / "agent"))
 
 os.environ.update({
     "AWS_DEFAULT_REGION": "ap-south-1", "AWS_REGION": "ap-south-1",
@@ -173,3 +174,61 @@ def test_model_rates_follow_the_model(aws):
     assert rates("global.amazon.nova-2-lite-v1:0") == (0.30, 2.50)
     assert rates("in.anthropic.claude-sonnet-5") == (3.0, 15.0)
     assert rates(None) == (3.0, 15.0)
+
+
+class BedrockOnHold:
+    """Raises what a new account gets from Bedrock while access is being enabled."""
+    def __init__(self, message="An error occurred (ValidationException) when calling the ConverseStream "
+                               "operation: Operation not allowed"):
+        self.message = message
+        self.calls = 0
+
+    def __call__(self, prompt, **kwargs):
+        self.calls += 1
+        from botocore.exceptions import ClientError
+        raise ClientError({"Error": {"Code": "ValidationException", "Message": "Operation not allowed"}},
+                          "ConverseStream")
+
+
+def test_rules_take_over_when_bedrock_is_unavailable(aws):
+    blocked = BedrockOnHold()
+    aws["agent"].make_agent = lambda: blocked
+    code, body = api_post(aws, {"mode": "parallelize", "source": SERIAL, "args": " ".join(ARGS),
+                                "check_args": "500000 64", "title": "Histogram"})
+    assert code == 202
+    run_state_machine(aws, body["jobId"], "parallelize")
+    _, job = api_get(aws, body["jobId"])
+    rep = job["report"]
+    assert job["status"] == "DONE" and rep["status"] == "verified"
+    assert rep["proposer"] == "rules"
+    assert "Operation not allowed" in rep["fallback_reason"]
+    assert "reduction(+:hist[:bins])" in rep["diff"]
+    assert rep["cost"]["tokens_in"] == 0 and rep["model_id"] is None
+    assert blocked.calls == 1
+    assert any("rule-based proposer" in e["message"] for e in job["events"])
+
+
+def test_other_agent_errors_are_not_hidden(aws):
+    def broken():
+        def call(prompt, **kwargs):
+            raise ValueError("structured output did not validate")
+        return call
+    aws["agent"].make_agent = broken
+    _, body = api_post(aws, {"mode": "parallelize", "source": SERIAL, "args": " ".join(ARGS)})
+    aws["stage"].handler({"stage": "baseline", "jobId": body["jobId"]})
+    with pytest.raises(ValueError):
+        aws["agent"].handler({"jobId": body["jobId"], "attempt": 1})
+
+
+def test_rules_only_jobs_never_call_the_model(aws):
+    def must_not_run():
+        raise AssertionError("the model was called for a rules-only job")
+    aws["agent"].make_agent = must_not_run
+    code, body = api_post(aws, {"mode": "parallelize", "source": SERIAL, "args": " ".join(ARGS),
+                                "check_args": "500000 64", "proposer": "rules"})
+    assert code == 202
+    run_state_machine(aws, body["jobId"], "parallelize")
+    _, job = api_get(aws, body["jobId"])
+    assert job["report"]["status"] == "verified" and job["report"]["proposer"] == "rules"
+    code, err = api_post(aws, {"mode": "parallelize", "source": SERIAL, "proposer": "gpt"})
+    assert code == 400 and "proposer" in err["error"]

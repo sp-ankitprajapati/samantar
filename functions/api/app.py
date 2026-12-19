@@ -60,9 +60,12 @@ def parse_job(body: dict) -> dict:
     if not 1 <= lab_cores <= 512:
         raise BadRequest("lab_cores must be between 1 and 512")
     title = str(body.get("title") or "My program")[:80]
+    proposer = body.get("proposer", "auto")
+    if proposer not in ("auto", "rules"):
+        raise BadRequest("proposer must be 'auto' (AI agent) or 'rules' (no AI)")
     return {"mode": mode, "source": source, "args": _args(body.get("args"), "args"),
             "check_args": _args(body.get("check_args"), "check_args"),
-            "lab_cores": lab_cores, "title": title}
+            "lab_cores": lab_cores, "title": title, "proposer": proposer}
 
 
 def create_job(body: dict) -> dict:

@@ -22,6 +22,7 @@ function setMode(value) {
 function updateModeUi() {
   const check = mode() === "check";
   $("#run").textContent = check ? "Check my code" : "Make it parallel";
+  $("#proposer-choice").hidden = check;
   $("#pipeline li[data-stage='propose']").dataset.state = check ? "skipped" : "";
 }
 
@@ -87,6 +88,7 @@ async function startJob() {
     check_args: $("#check-args").value.trim(),
     lab_cores: Number($("#lab-cores").value) || 32,
     title: state.title,
+    proposer: $("#proposer").value,
   };
   $("#run").disabled = true;
   try {
@@ -274,7 +276,7 @@ function verdict(r) {
       text: "Your OpenMP version does not behave like the serial program. Details are below." };
   }
   return { cls: "bad", head: "Kept serial: no version passed every check",
-    text: "The agent tried three times and the verifier rejected each attempt, so Samantar did not hand you unsafe code." };
+    text: "Samantar tried three times and the verifier rejected each attempt, so it did not hand you unsafe code." };
 }
 
 function renderReport(r) {
@@ -308,11 +310,13 @@ function renderReport(r) {
     blocks.push(`<div class="block">${raceSource(r.original_source, final.checks) || "<h3>What changed</h3><p>The answers differ from the serial run. See the safety checks.</p>"}</div>`);
   }
   if (r.changes && r.changes.length) {
-    blocks.push(`<div class="block wide"><h3>What the agent changed, and why</h3>
+    const byRules = r.proposer === "rules";
+    blocks.push(`<div class="block wide"><h3>${byRules ? "What the fixed rules changed (no AI), and why" : "What the AI agent changed, and why"}</h3>
+      ${byRules && r.fallback_reason ? `<p class="muted proposer-note">Written by Samantar's fixed rules, not by AI. ${esc(r.fallback_reason)}</p>` : ""}
       ${r.summary ? `<p>${esc(r.summary)}</p>` : ""}
       <ul class="changes">${r.changes.map((c) => `<li><span class="line-ref">Line ${c.line}</span> <code>${esc(c.code)}</code><br>${esc(c.why)}</li>`).join("")}</ul>
       ${r.left_serial?.length ? `<p class="muted">Left serial: ${r.left_serial.map(esc).join("; ")}</p>` : ""}
-      ${r.logic_changes?.length > 6 ? `<p class="muted">Note: the agent edited ${r.logic_changes.length} non-OpenMP lines. Review the diff.</p>` : ""}
+      ${r.logic_changes?.length > 6 ? `<p class="muted">Note: ${byRules ? "the rules" : "the agent"} edited ${r.logic_changes.length} non-OpenMP lines. Review the diff.</p>` : ""}
     </div>`);
   }
   if (r.diff) blocks.push(`<div class="block wide"><h3>The diff</h3>${diffView(r.diff)}</div>`);
