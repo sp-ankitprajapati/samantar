@@ -232,3 +232,9 @@ def test_rules_only_jobs_never_call_the_model(aws):
     assert job["report"]["status"] == "verified" and job["report"]["proposer"] == "rules"
     code, err = api_post(aws, {"mode": "parallelize", "source": SERIAL, "proposer": "gpt"})
     assert code == 400 and "proposer" in err["error"]
+
+
+def test_amdahl_fit_from_two_timings(aws):
+    fit = aws["report"].amdahl_fit([(1, 10.0), (2, 6.0)])
+    assert fit["parallel_fraction"] == 0.8 and fit["r2"] is None and fit["thread_counts"] == [1, 2]
+    assert aws["report"].amdahl_fit([(1, 10.0)]) is None

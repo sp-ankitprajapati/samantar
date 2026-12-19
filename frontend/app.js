@@ -302,8 +302,9 @@ function renderReport(r) {
     </div>`);
   if (a) {
     blocks.push(`<div class="block"><h3>On a bigger machine</h3>
-      <p>About ${Math.round(a.parallel_fraction * 100)}% of the run time is parallel (Amdahl's law fitted to the timings, R² ${a.r2}).
-      These are upper bounds: memory bandwidth usually limits speed-up before the core count does.</p>
+      <p>About ${Math.round(a.parallel_fraction * 100)}% of the run time is parallel (Amdahl's law fitted to the timings${a.r2 != null ? `, R² ${a.r2}` : ""}).
+      These are upper bounds: memory bandwidth usually limits speed-up before the core count does.
+      ${(a.thread_counts || []).length === 2 ? "This sandbox has 2 cores, so the fit rests on two timings: treat it as a rough estimate." : ""}</p>
       <table class="plain"><thead><tr><th>Cores</th><th class="num">Estimated speed-up</th></tr></thead>
       <tbody>${a.predictions.map((p) => `<tr><td>${p.cores}</td><td class="num">${fmtX(p.speedup)}</td></tr>`).join("")}</tbody></table></div>`);
   } else if (r.status === "check_failed") {

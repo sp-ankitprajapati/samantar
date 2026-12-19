@@ -31,9 +31,11 @@ def amdahl_fit(points: list[tuple[int, float]]) -> dict | None:
     """Fit Amdahl's law T(p) = T(1) * ((1 - f) + f / p) to measured times.
 
     Rearranged, 1 - T(p)/T(1) = f * (1 - 1/p): a straight line through the
-    origin, so least squares gives f directly."""
+    origin, so least squares gives f directly. Two timings (1 and 2 threads,
+    as on a small sandbox) are enough to solve for f, but then there is no
+    goodness of fit to report, so r2 is None."""
     t1 = dict(points).get(1)
-    if not t1 or len(points) < 3:
+    if not t1 or len(points) < 2:
         return None
     xs, ys = [], []
     for p, t in points:
@@ -50,8 +52,9 @@ def amdahl_fit(points: list[tuple[int, float]]) -> dict | None:
     mean = sum(actual) / len(actual)
     ss_res = sum((a - b) ** 2 for a, b in zip(actual, preds))
     ss_tot = sum((a - mean) ** 2 for a in actual)
-    r2 = 1 - ss_res / ss_tot if ss_tot > 0 else 1.0
-    return {"parallel_fraction": round(f, 4), "r2": round(r2, 3), "t1": t1}
+    r2 = (1 - ss_res / ss_tot if ss_tot > 0 else 1.0) if len(points) >= 3 else None
+    return {"parallel_fraction": round(f, 4), "r2": round(r2, 3) if r2 is not None else None, "t1": t1,
+            "thread_counts": [p for p, _ in points]}
 
 
 def predicted_speedup(serial_s: float, fit: dict, cores: int) -> float:
@@ -139,6 +142,7 @@ def build_report(job_id: str) -> dict:
                 lab = int(job.get("lab_cores", 32))
                 report["amdahl"] = {
                     "parallel_fraction": fit["parallel_fraction"], "r2": fit["r2"],
+                    "thread_counts": fit["thread_counts"],
                     "predictions": [{"cores": c, "speedup": predicted_speedup(serial_s, fit, c)}
                                     for c in PREDICT_CORES],
                     "lab_cores": lab, "lab_speedup": predicted_speedup(serial_s, fit, lab),
