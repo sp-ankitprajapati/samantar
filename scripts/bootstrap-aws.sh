@@ -24,6 +24,14 @@ else
   echo "Created the GitHub identity provider."
 fi
 
+# GitHub's OIDC subject may name the repository with its numeric IDs
+# (repo:owner@OWNER_ID/name@REPO_ID:...), so trust both forms.
+IDS=$(curl -fsS "https://api.github.com/repos/${REPO}" \
+  | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["owner"]["id"], r["id"])')
+read -r OWNER_ID REPO_ID <<< "$IDS"
+SUB_NAMES="repo:${REPO}:ref:refs/heads/main"
+SUB_IDS="repo:${REPO%%/*}@${OWNER_ID}/${REPO##*/}@${REPO_ID}:ref:refs/heads/main"
+
 TRUST=$(mktemp)
 cat > "$TRUST" <<EOF
 {
@@ -35,7 +43,7 @@ cat > "$TRUST" <<EOF
     "Condition": {
       "StringEquals": {
         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": "repo:${REPO}:ref:refs/heads/main"
+        "token.actions.githubusercontent.com:sub": ["${SUB_NAMES}", "${SUB_IDS}"]
       }
     }
   }]
